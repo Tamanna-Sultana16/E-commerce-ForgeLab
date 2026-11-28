@@ -1,0 +1,10 @@
+import { NextRequest,NextResponse } from "next/server";
+import { z } from "zod";
+import { currentUser } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { isSafeImageLocation } from "@/lib/image-storage";
+const vendorSchema=z.object({name:z.string().trim().min(2).max(120),description:z.string().trim().min(10).max(1200),contactEmail:z.email().max(254),status:z.enum(["ACTIVE","PENDING","SUSPENDED"]).default("ACTIVE"),logo:z.string().refine(isSafeImageLocation).optional()});
+async function admin(){const user=await currentUser();return user?.role==="ADMIN"?user:null;}
+export async function GET(){if(!await admin())return NextResponse.json({error:"Forbidden"},{status:403});const vendors=await db.vendor.findMany({include:{_count:{select:{products:true,engineers:true,orders:true}}},orderBy:{createdAt:"desc"}});return NextResponse.json({vendors});}
+export async function POST(req:NextRequest){const actor=await admin();if(!actor)return NextResponse.json({error:"Forbidden"},{status:403});const parsed=vendorSchema.safeParse(await req.json().catch(()=>null));if(!parsed.success)return NextResponse.json({error:"Please check the vendor details."},{status:400});const vendor=await db.vendor.create({data:parsed.data});await db.auditLog.create({data:{actorId:actor.id,action:"VENDOR_CREATED",entity:"Vendor",entityId:vendor.id}});return NextResponse.json({vendor},{status:201});}
+export async function PATCH(req:NextRequest){const actor=await admin();if(!actor)return NextResponse.json({error:"Forbidden"},{status:403});const parsed=z.object({id:z.string(),status:z.enum(["ACTIVE","PENDING","SUSPENDED"])}).safeParse(await req.json().catch(()=>null));if(!parsed.success)return NextResponse.json({error:"Invalid vendor update."},{status:400});const vendor=await db.vendor.update({where:{id:parsed.data.id},data:{status:parsed.data.status}});await db.auditLog.create({data:{actorId:actor.id,action:"VENDOR_STATUS_CHANGED",entity:"Vendor",entityId:vendor.id,metadata:JSON.stringify({status:vendor.status})}});return NextResponse.json({ok:true});}

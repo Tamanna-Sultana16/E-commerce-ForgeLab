@@ -1,0 +1,17 @@
+"use client";
+import { FormEvent, useCallback, useState } from "react";
+import Image from "next/image";
+import { RefreshCw, Send } from "lucide-react";
+type Message={id:string;content:string;createdAt:string|Date;sender:{fullName:string;profileImage:string|null}};
+export function ProjectRoom({projectId}:{projectId:string}){
+ const [open,setOpen]=useState(false),[messages,setMessages]=useState<Message[]>([]),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+ const load=useCallback(async()=>{const r=await fetch(`/api/projects/${projectId}/messages`);const d=await r.json();if(!r.ok){setError(d.error);return;}setMessages(d.messages);setError("");},[projectId]);
+ async function send(e:FormEvent<HTMLFormElement>){e.preventDefault();setBusy(true);const form=e.currentTarget;const content=new FormData(form).get("content");const r=await fetch(`/api/projects/${projectId}/messages`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({content})});const d=await r.json();if(!r.ok)setError(d.error);else{form.reset();setMessages(v=>[...v,d.message]);setError("");}setBusy(false);}
+ return <div className="project-room"><button className="room-toggle" onClick={()=>{const next=!open;setOpen(next);if(next)void load();}}>{open?"Close project room":"Open project room"}</button>{open&&<div className="room-panel"><div className="room-head"><span>PROJECT CONVERSATION</span><button onClick={()=>void load()} aria-label="Refresh conversation"><RefreshCw size={14}/></button></div><div className="room-messages">{messages.length?messages.map(m=><div className="room-message" key={m.id}><div className="room-message-author"><span>{m.sender.profileImage?<Image src={m.sender.profileImage} alt="" fill sizes="26px" unoptimized/>:m.sender.fullName.slice(0,1).toUpperCase()}</span><strong>{m.sender.fullName}</strong></div><p>{m.content}</p><small>{new Date(m.createdAt).toLocaleString()}</small></div>):<p className="room-empty">No messages yet. Start the conversation.</p>}</div>{error&&<div className="form-error">{error}</div>}<form className="room-compose" onSubmit={send}><input name="content" maxLength={2000} required placeholder="Write a message…"/><button disabled={busy} aria-label="Send message"><Send size={15}/></button></form></div>}</div>;
+}
+
+export function ProgressEditor({projectId,progress,status}:{projectId:string;progress:number;status:string}){
+ const [value,setValue]=useState(progress),[phase,setPhase]=useState(status),[saved,setSaved]=useState("");
+ async function save(){const res=await fetch(`/api/projects/${projectId}/status`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({progress:value,status:phase})});const data=await res.json();setSaved(res.ok?"Saved":data.error);}
+ return <div className="progress-editor"><div className="progress-editor-row"><select aria-label="Project status" value={phase} onChange={e=>setPhase(e.target.value)}><option value="ASSIGNED">Assigned</option><option value="IN_PROGRESS">In progress</option><option value="REVIEW">In review</option><option value="COMPLETED">Completed</option><option value="ON_HOLD">On hold</option></select><span>{value}%</span></div><input aria-label="Project completion percent" type="range" min="0" max="100" value={value} onChange={e=>setValue(Number(e.target.value))}/><button className="text-action" onClick={()=>void save()}>Update progress <Send size={13}/></button>{saved&&<small>{saved}</small>}</div>;
+}

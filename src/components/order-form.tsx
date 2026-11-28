@@ -1,0 +1,10 @@
+"use client";
+import { FormEvent, useState } from "react";
+import Link from "next/link";
+import { ArrowRight, Check } from "lucide-react";
+export default function OrderForm({productId,loggedIn}:{productId:string;loggedIn:boolean}){
+ const [open,setOpen]=useState(false),[error,setError]=useState(""),[busy,setBusy]=useState(false),[done,setDone]=useState("");
+ async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();setBusy(true);setError("");const fd=new FormData(e.currentTarget);const res=await fetch("/api/orders",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({productId,requirements:fd.get("requirements"),budget:fd.get("budget")?Number(fd.get("budget")):undefined})});const body=await res.json();if(!res.ok){setError(body.error||"Could not submit.");setBusy(false);return;}setDone(body.orderNumber);setBusy(false);}
+ if(done)return <div className="order-success"><span><Check/></span><h3>Request received.</h3><p>Your reference is <strong>{done}</strong>. We’ll review your requirements and follow up in your dashboard.</p><Link className="text-action" href="/dashboard">View your orders <ArrowRight size={15}/></Link></div>;
+ return <div id="order"><button className="button button-primary order-start" onClick={()=>setOpen(!open)}>{open?"Close request form":"Start this project"}<ArrowRight size={16}/></button>{open&&<form className="order-form" onSubmit={submit}>{!loggedIn&&<div className="order-login">Sign in as a client to place an order. <Link href="/login">Sign in →</Link></div>}<label>Tell us what you need<textarea name="requirements" minLength={20} maxLength={4000} required placeholder="Share your goals, requirements, or constraints…"/></label><label>Estimated budget (optional)<input name="budget" type="number" min="1" placeholder="৳ e.g. 25000"/></label>{error&&<div className="form-error">{error}</div>}<button className="button button-primary order-start" disabled={busy||!loggedIn}>{busy?"Sending…":"Send project request"}<ArrowRight size={16}/></button></form>}</div>;
+}
